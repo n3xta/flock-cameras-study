@@ -3,3 +3,5 @@ raw/
 .walk/
 .walkm/
 .chrome-profile/
+.pdf/
+*.pdf

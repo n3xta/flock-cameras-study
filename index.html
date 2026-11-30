@@ -28,6 +28,7 @@ body{background:var(--ground);color:var(--ink);font-family:var(--serif);-webkit-
 .hed>*::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(244,244,244,.8);box-shadow:0 0 20px 10px rgba(244,244,244,.7)}
 .hed h1{font:500 34px/1.08 var(--serif);color:var(--head);margin-top:0;margin-bottom:10px;text-wrap:balance}
 .hed .by{font:500 13px/18px var(--sans);color:var(--meta);margin-top:0;margin-bottom:10px}
+.hed .by a{color:var(--flow)}
 .hed .lead{font:500 16px/21px var(--serif);margin-top:0;margin-bottom:30px}
 
 .story{position:relative;z-index:0}
@@ -100,7 +101,9 @@ body{background:var(--ground);color:var(--ink);font-family:var(--serif);-webkit-
 
 <header class="hed">
   <h1>A Study of Flock Cameras</h1>
-  <p class="by">Draft, built from public records and OpenStreetMap data</p>
+  <p class="by">Research: Eric Mo, Keidon Dixon, Mumu Li, Stella Xiang, Tiffany Zhang<br>Website engineering: Mumu Li, Keidon Dixon</p>
+  <!-- Companion essay: put the URL in href and remove the hidden attribute. -->
+  <p class="by" id="essay-link" hidden><a href="">Read the companion essay</a></p>
   <p class="lead">Flock Safety's license plate cameras were sold to cities as a way to catch car thieves. We read court records, council minutes, company statements and a national survey to show what the cameras record about everyone else.</p>
 </header>
 
