@@ -602,6 +602,9 @@ function drawUnits(st, dt, live){
 
 function frame(now){
   const dt = Math.min(now - last, 60); last = now;
+  // A page opened in a hidden or zero-size window has nothing to draw on yet; wait for a real size instead of failing.
+  if (innerWidth !== view.W || innerHeight !== view.H) resize();
+  if (!cv.width || !cv.height){ requestAnimationFrame(frame); return; }
   setStep(activeIndex(), now);
   const st = STEPS[stepIdx];
   if (swap && now >= swap.at){ sceneName = swap.scene; cur = swap.tgt; cacheKey = ''; fade = {from:0, to:1, t0:now, dur:FADE_IN}; swap = null; if (sceneName === 'eh') { cur.route = 0; tween = {from:{...cur}, to:{...cur, route:(st.ch && st.ch.route) || 0}, t0:now}; } }
