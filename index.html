@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Study of Flock Cameras</title>
+<meta name="description" content="Flock Safety's license plate cameras were sold to cities as a way to catch car thieves. What they record about everyone else.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one fixed full-viewport stage behind a single column of text cards.
+   Cards scroll; the stage never does. Each card owns one stage state. */
+:root{
+  color-scheme:light;
+  --ground:#f4f4f4; --ink:#333; --head:#121212; --meta:#363636; --key:#666;
+  --flow:#007287; --flow-glow:#175d66; --hot:#cc0044; --hot-deep:#990033;
+  --serif:Georgia,"Times New Roman",Times,serif;
+  --sans:"Libre Franklin","Franklin Gothic Medium",Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --card-w:500px; --rail:125px; --gap:80vh;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ground);color:var(--ink);font-family:var(--serif);-webkit-font-smoothing:antialiased}
+
+.hed{position:relative;z-index:1;padding:70px 20px 0;text-align:center}
+.hed>*{position:relative;max-width:var(--card-w);margin-left:auto;margin-right:auto}
+.hed>*::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(244,244,244,.8);box-shadow:0 0 20px 10px rgba(244,244,244,.7)}
+.hed h1{font:500 34px/1.08 var(--serif);color:var(--head);margin-top:0;margin-bottom:10px;text-wrap:balance}
+.hed .by{font:500 13px/18px var(--sans);color:var(--meta);margin-top:0;margin-bottom:10px}
+.hed .lead{font:500 16px/21px var(--serif);margin-top:0;margin-bottom:30px}
+
+.story{position:relative;z-index:0}
+.story::before{content:"";position:absolute;inset:calc(100% - 70vh) 0 0;background:linear-gradient(0deg,#fff 35%,transparent)}
+
+.stage{position:fixed;top:0;left:0;width:100%;height:100vh;z-index:-1;overflow:hidden;pointer-events:none;transform:translateZ(0)}
+.stage canvas{position:absolute;top:-10px;left:0;transition:filter .7s,opacity .7s}
+.stage.blur canvas{filter:blur(16px);opacity:.75}
+.labels{position:absolute;inset:0;overflow:hidden;font:500 12px/1.2 var(--sans);color:#111;transition:opacity .3s}
+.stage.blur .labels{opacity:0}
+.labels>div{position:absolute;left:0;top:0;white-space:nowrap;text-align:center;opacity:0;transition:opacity .3s;will-change:transform,opacity}
+.labels>div.on{opacity:1}
+.labels .city{font-size:15px;color:rgba(0,0,0,.8);text-shadow:0 0 10px #fff,-1px -1px 2px #fff,1px 1px 2px #fff,0 0 2px #fff}
+.labels .hub{font-size:18px;font-weight:700;color:#fff;text-shadow:0 0 8px var(--hot-deep),0 0 8px var(--hot-deep),0 0 2px #000}
+.labels .hub.teal{text-shadow:0 0 8px var(--flow-glow),0 0 8px var(--flow-glow),0 0 2px #000}
+.labels .street{font-size:12px;letter-spacing:.08em;color:#777;text-transform:uppercase;text-shadow:0 0 4px #fff,0 0 4px #fff}
+.labels .place{font-size:14px;font-weight:600;color:#222;text-shadow:0 0 6px #fff,0 0 6px #fff,0 0 2px #fff}
+.labels .axis{font-size:11px;color:#888}
+.labels .callout{font-size:26px;font-weight:600;line-height:1.1;color:#480314;text-shadow:0 0 5px #fff,0 0 20px #fff}
+.labels .callout.teal{color:#063e4a}
+.labels .callout small{display:block;font-size:13px;font-weight:500;color:#666;margin-top:4px}
+.labels .annotation{text-align:left;margin:25px 0 0 25px;padding:6px 8px;border-radius:3px;background:#fff;line-height:1.45;box-shadow:1px 1px 2px rgba(0,0,0,.3),3px 3px 10px rgba(0,0,0,.3)}
+.labels .annotation b{color:var(--hot)}
+.labels .query{padding:8px 12px;border-radius:3px;background:#fff;font:500 14px/1.3 var(--mono);color:#111;box-shadow:1px 1px 2px rgba(0,0,0,.3),3px 3px 12px rgba(0,0,0,.25)}
+.labels .query small{display:block;font:500 10px/1.4 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#888;text-align:left}
+
+.step{max-width:80%;margin:125vh auto;transform:translateZ(0)}
+.step.shallow{margin-top:31vh}
+.step:last-child{margin-bottom:0;padding-bottom:30vh}
+.card{position:relative;z-index:1;display:inline-block;width:100%;font:400 18px/1.45 var(--serif)}
+.card::before{content:"";position:absolute;inset:0;margin:-1em;z-index:-1;border-radius:5px;background:#fff;border:1px solid #ececec}
+.card p{margin:0 0 1em}
+.card p:last-of-type{margin-bottom:0}
+.card strong{font-weight:700}
+.card .flow{color:var(--flow)}
+.card .hot{color:var(--hot)}
+.card aside{margin-top:8px;font:400 11px/1.35 var(--sans);color:#888}
+.card h2{font:700 12px/1.3 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:#888;margin:0 0 .7em}
+.key{display:inline-block;margin:8px 15px 0 0;font:500 12px/1.4 var(--sans);color:var(--key)}
+.sw{display:inline-block;width:1.3em;height:1.3em;border-radius:50%;margin-right:5px;vertical-align:-.3em;background-color:#fff;box-shadow:1px 1px 2px rgba(0,0,0,.3)}
+.sw.hot{background-image:radial-gradient(circle at 35% 38%,var(--hot) 0 20%,transparent 22%),radial-gradient(circle at 66% 52%,#e0245e 0 18%,transparent 20%),radial-gradient(circle at 44% 72%,var(--hot) 0 15%,transparent 17%)}
+.sw.flow{background-image:radial-gradient(circle at 30% 60%,var(--flow) 0 9%,transparent 11%),radial-gradient(circle at 50% 46%,var(--flow) 0 9%,transparent 11%),radial-gradient(circle at 70% 34%,var(--flow) 0 9%,transparent 11%),radial-gradient(circle at 58% 68%,#5aa7b4 0 8%,transparent 10%)}
+.sw.grey{background-image:radial-gradient(circle at 40% 42%,#aaa 0 18%,transparent 20%),radial-gradient(circle at 62% 62%,#bbb 0 15%,transparent 17%)}
+.sources .card{font:400 14px/1.5 var(--sans)}
+.sources h3{font:700 14px/1.5 var(--sans);margin:1.2em 0 .3em}
+.sources h3:first-child{margin-top:0}
+.sources p{margin-bottom:.6em}
+.sources a{color:#666}
+#hud{position:fixed;left:8px;bottom:8px;z-index:9;margin:0;padding:6px 8px;background:#111;color:#fff;font:11px/1.3 var(--mono);white-space:pre}
+
+@media (min-width:768px){
+  .hed h1{font-size:52px;line-height:54px}
+  .hed .lead{font-size:21px;line-height:1.4}
+  .hed>*::before{box-shadow:0 0 40px 30px rgba(244,244,244,.8)}
+  .step{max-width:var(--card-w);margin:var(--gap) auto}
+  .step.shallow{margin-top:20vh}
+  .card{font-size:23px;line-height:1.5}
+  .card::before{border:0}
+}
+@media (min-width:1200px){
+  .hed{padding:calc(50vh - 215px) 0 0;text-align:left}
+  .hed>*{margin-right:var(--rail)}
+  .step{margin-right:var(--rail)}
+  .step.center{margin-right:auto}
+}
+@media (max-width:767px){ .labels .m-hide{display:none} .labels .hub{font-size:15px} .labels .callout{font-size:20px} .labels .query{font-size:12px} }
+</style>
+</head>
+<body>
+
+<header class="hed">
+  <h1>A Study of Flock Cameras</h1>
+  <p class="by">Draft, built from public records and OpenStreetMap data</p>
+  <p class="lead">Flock Safety's license plate cameras were sold to cities as a way to catch car thieves. We read court records, council minutes, company statements and a national survey to show what the cameras record about everyone else.</p>
+</header>
+
+<main class="story" id="story">
+  <div class="stage" id="stage"><canvas id="cv"></canvas><div class="labels" id="labels"></div></div>
+
+  <!-- Opening -->
+  <div class="step" data-step="intro"><div class="card">
+    <p>It sounds simple: a camera photographs <strong class="hot">a license plate</strong>, and police find a stolen car.</p>
+    <p>Here is what the photographs add up to.</p>
+  </div></div>
+  <div class="step" data-step="flock"><div class="card">
+    <p>Flock Safety sells subscription-based <strong class="hot">license plate readers</strong>. The cameras collect vehicle and plate data that can be stored, searched, and shared across jurisdictions.</p>
+    <div class="key"><span class="sw hot"></span>Readers tagged Flock Safety in OpenStreetMap</div>
+    <div class="key"><span class="sw grey"></span>Other makers</div>
+  </div></div>
+  <div class="step" data-step="count"><div class="card">
+    <p>By 2026, Flock operated <strong class="hot">more than 120,000 readers</strong> across the country, according to the American Civil Liberties Union.</p>
+    <aside>The map shows the <span id="n-flock"></span> readers that volunteers have located and tagged as Flock in OpenStreetMap. It is not a complete inventory.</aside>
+  </div></div>
+
+  <!-- One search in Texas -->
+  <div class="step" data-step="texas"><div class="card">
+    <p>In May 2025, the Johnson County Sheriff's Office in Texas ran <strong class="flow">a single search</strong> on the nationwide Flock network, about 83,000 cameras at the time.</p>
+  </div></div>
+  <div class="step" data-step="reason"><div class="card">
+    <p>The reason entered for the search: <strong class="flow">"had an abortion, search for female."</strong></p>
+    <div class="key"><span class="sw flow"></span>Reach of one nationwide search</div>
+  </div></div>
+  <div class="step center" data-step="aside-texas"><div class="card">
+    <p>Officers were concerned the woman may have been injured, The Dallas Morning News reported. Yet we can't help but wonder whether their priority was to provide healthcare to the woman or apprehend her for having an abortion.</p>
+    <p>The search exposed that Flock cameras can monitor an individual's movements and personal activities, even if they are not necessarily breaking the law.</p>
+  </div></div>
+
+  <!-- An ordinary drive -->
+  <div class="step" data-step="route"><div class="card">
+    <p>Imagine you just finished shopping on Newtown Lane in East Hampton Village, and you are heading to the library at 159 Main Street. Here is <strong class="flow">your route</strong>.</p>
+  </div></div>
+  <div class="step" data-step="corner"><div class="card">
+    <p>At the corner of Newtown Lane and Main Street you pass a <strong class="hot">Flock license plate reader</strong>, photographed by The East Hampton Star in December 2025.</p>
+    <div class="key"><span class="sw hot"></span>Flock readers mapped in OpenStreetMap</div>
+  </div></div>
+  <div class="step" data-step="record"><div class="card">
+    <p>If your plate is visible, the system can record <strong class="hot">the plate number, the time, and the colour of your car</strong>. The village kept those records for 30 days.</p>
+  </div></div>
+  <div class="step" data-step="norfolk"><div class="card">
+    <p>In Norfolk, Virginia, Lee Schmidt passed <strong class="hot">at least four cameras</strong> outside his neighborhood. Going straight meant his daughter's school. Turning left meant the supermarket.</p>
+    <aside>Schematic. The cameras' exact positions are not drawn to scale.</aside>
+  </div></div>
+  <div class="step" data-step="photos"><div class="card">
+    <p>Over four and a half months in 2025, Norfolk's cameras photographed his car <strong class="hot">475 times</strong>, a federal district court reported.</p>
+    <div class="key"><span class="sw hot"></span>One dot is one photograph</div>
+  </div></div>
+  <div class="step" data-step="sparse"><div class="card">
+    <p>But the photos were sparse. Pictures taken on the same day were <strong class="hot">nearly an hour apart</strong> on average, the city reported.</p>
+    <aside>The count is from the court record. The placement of each dot in time is illustrative, because the individual timestamps are not public.</aside>
+  </div></div>
+  <div class="step" data-step="pattern"><div class="card">
+    <p>Over time, the repeated sightings could still tell which road he regularly took and <strong class="hot">around what time he usually passed</strong>. Reviewing your weekly travel records is just as easy as driving to the library.</p>
+    <aside>Illustrative timing, stacked by hour of day.</aside>
+  </div></div>
+
+  <!-- The general warrant -->
+  <div class="step center" data-step="aside-warrant"><div class="card">
+    <p>A free society has long operated under an ideal so ordinary that it rarely needs stating: the state does not know where you are or exactly where you have been.</p>
+    <p>The Fourth Amendment was the founding generation's response to the general warrant, which let officers search at will without individual suspicion. Flock cameras essentially function as that general warrant.</p>
+  </div></div>
+  <div class="step center" data-step="sotomayor"><div class="card">
+    <p>"Awareness that the Government may be watching chills associational and expressive freedoms," Justice Sonia Sotomayor wrote in 2012.</p>
+  </div></div>
+  <div class="step" data-step="denver"><div class="card">
+    <p>In <strong class="hot">Denver</strong>, the council unanimously rejected a two-year extension. The mayor's office then negotiated a shorter one priced at $498,500, just under the threshold that triggers council approval.</p>
+  </div></div>
+  <div class="step" data-step="harrisonburg"><div class="card">
+    <p>But in <strong class="hot">Harrisonburg, Virginia</strong>, hundreds of residents filled the chamber, the lobby, and the lawn outside. The council announced plans to remove the cameras.</p>
+  </div></div>
+  <div class="step" data-step="anyone"><div class="card">
+    <p>This capacity, which can find a missing person, <strong class="hot">can find anyone</strong>.</p>
+  </div></div>
+
+  <!-- One city's contracts -->
+  <div class="step" data-step="sp-13"><div class="card">
+    <p>In November 2022, South Pasadena's City Council approved an agreement for <strong class="hot">13 stationary cameras</strong>.</p>
+  </div></div>
+  <div class="step" data-step="sp-27"><div class="card">
+    <p>By 2024, a second agreement supported by a federal grant had brought the total to <strong class="hot">27 cameras</strong>. The network grew through routine administrative and budgetary decisions.</p>
+  </div></div>
+  <div class="step" data-step="sp-share"><div class="card">
+    <p>The data did not stay in South Pasadena. It was <strong class="flow">shared with other agencies</strong> across California, including a sheriff's office named in reporting on immigration-related access.</p>
+    <aside>Schematic. The sweep shows mapped Flock readers in California, not the specific agencies that received data.</aside>
+  </div></div>
+  <div class="step" data-step="sp-vote"><div class="card">
+    <p>On March 18, 2026, the council voted not to renew the contract covering <strong class="hot">14 cameras</strong>.</p>
+  </div></div>
+  <div class="step" data-step="sp-keep"><div class="card">
+    <p>But the <strong class="hot">original 13</strong> kept operating under a separate agreement. In August, the city planned to keep them until a new vendor was ready, to ensure "no gap in surveillance coverage."</p>
+  </div></div>
+  <div class="step center" data-step="aside-oversight"><div class="card">
+    <p>Local government oversight should not be a single decision made at the moment a camera is installed. Even when a municipality changes or terminates a contract, the larger infrastructure of networked surveillance may remain in place.</p>
+  </div></div>
+
+  <!-- The narrower question -->
+  <div class="step" data-step="picture"><div class="card">
+    <p>Flock's website tells the public that license plate readers "do not and cannot track vehicles." Its chief executive told Fortune: "A car drives by, <strong class="hot">we take a picture</strong>."</p>
+  </div></div>
+  <div class="step" data-step="network"><div class="card">
+    <p>Its lead investor described the product differently in 2021: "The power of Flock Safety is in <strong class="flow">its network</strong>."</p>
+    <aside>Links between metro areas are schematic.</aside>
+  </div></div>
+  <div class="step" data-step="narrative"><div class="card">
+    <p>A guide Flock wrote for police, obtained by 404 Media, told departments to "own the narrative before someone else does."</p>
+  </div></div>
+  <div class="step" data-step="mountainview"><div class="card">
+    <p>In January 2026, an audit in Mountain View, California, found a <strong class="flow">"national lookup"</strong> setting had been enabled on one camera. "We didn't even know that switch existed," the mayor said.</p>
+  </div></div>
+  <div class="step" data-step="detections"><div class="card">
+    <p>In 30 days, Santa Rosa's cameras logged <strong class="hot">770,986 vehicle detections</strong>, The Press Democrat reported.</p>
+    <div class="key"><span class="sw hot"></span>One dot is 1,000 detections</div>
+  </div></div>
+  <div class="step" data-step="searches"><div class="card">
+    <p>Police ran <strong class="flow">747 searches</strong>. Nearly everything else the cameras recorded concerns drivers nobody is investigating.</p>
+    <div class="key"><span class="sw flow"></span>747 searches, at the same scale</div>
+  </div></div>
+  <div class="step" data-step="survey-approve"><div class="card">
+    <p>In a September 2026 national survey, <strong class="flow">more than 88 percent</strong> of respondents approved of license plate readers to find abducted children.</p>
+    <div class="key"><span class="sw flow"></span>Each dot is 1 percent of respondents</div>
+  </div></div>
+  <div class="step" data-step="survey-nimby"><div class="card">
+    <p>But <strong class="hot">more than half</strong> of the same respondents did not wish to have the readers in their own communities.</p>
+  </div></div>
+
+  <!-- Close -->
+  <div class="step" data-step="close"><div class="card">
+    <p>Each public claim about the cameras is correct about one photograph, one city, and one solved case. Residents were never asked about, or gave consent to, <strong class="hot">the network those add up to</strong>.</p>
+  </div></div>
+
+  <div class="step center sources" data-step="sources"><div class="card">
+    <h3>About the graphics</h3>
+    <p>Camera locations come from OpenStreetMap, where volunteers have mapped <span id="n-all"></span> automated license plate readers in the United States, <span id="n-flock2"></span> of them tagged as Flock Safety. Coverage depends on where volunteers have surveyed, so absence of dots does not mean absence of cameras. Positions closer than about half a kilometre are merged on the national map.</p>
+    <p>The East Hampton street map and reader positions are from OpenStreetMap; the driving route was computed with OSRM. The Norfolk junction, the links between metro areas and the California sweep are schematic. The timing of the 475 Norfolk photographs is simulated; only the total and the average spacing are from the record.</p>
+    <h3>Sources cited in the text</h3>
+    <p>American Civil Liberties Union; The Dallas Morning News; The East Hampton Star; federal district court filings in Schmidt v. City of Norfolk; United States v. Jones (2012), Sotomayor, J., concurring; Denver, Harrisonburg, South Pasadena and Mountain View council records and local reporting; Flock Safety's website; Fortune; 404 Media; The Press Democrat.</p>
+    <h3>Data</h3>
+    <p>Map data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL. State boundaries: U.S. Census Bureau via us-atlas. Routing: Project OSRM.</p>
+  </div></div>
+</main>
+
+<script src="data/usa.js"></script>
+<script src="data/eh.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   ENGINE CONSTANTS
+   ============================================================ */
+const TRIGGER = 0.85;      // a step activates when its card top crosses 85% of viewport height
+const CAM_MS = 1800;       // camera move, ease-in-out
+const LAYER_MS = 700;      // channel cross-fade
+const FADE_OUT = 450;      // scene change: old scene out...
+const FADE_IN = 900;       // ...camera cuts while invisible, new scene builds in
+const SWEEP_MS = 2600;     // a search wave crossing the map
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HOT = [204, 0, 68], TEAL = [0, 114, 135], GREY = [176, 176, 176];
+
+const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const hash = n => { const v = Math.sin(n * 12.9898 + 4.1) * 43758.5453; return v - Math.floor(v); };
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const R = rng(11);
+const pairs = flat => { const o = []; for (let i = 0; i < flat.length; i += 2) o.push([flat[i], flat[i+1]]); return o; };
+
+/* ============================================================
+   SCENES
+   usa      national map in us-atlas Albers units (975 x 610); points are real reader positions.
+   eh       East Hampton Village in metres from the Newtown Lane / Main Street corner.
+   norfolk  hand-drawn junction schematic.
+   units    abstract space for counted dots; layouts are defined in UNIT_LAYOUTS.
+   ============================================================ */
+function makeEdge(pts, vol, tags, width){
+  const seg = []; let len = 0;
+  for (let i = 1; i < pts.length; i++){ const [x0,y0] = pts[i-1], [x1,y1] = pts[i], l = Math.hypot(x1-x0, y1-y0) || 1; seg.push({x0, y0, dx:(x1-x0)/l, dy:(y1-y0)/l, l, at:len}); len += l; }
+  const parts = [];
+  for (let i = Math.round(vol * len * .35); i--;) parts.push({d:R()*len, v:10 + R()*22, off:(R()+R()+R()-1.5) * width, sz:1 + R()*1.1});
+  return {pts, seg, len, tags, parts, h:1, vis:0};
+}
+function along(e, d, off){
+  let s = e.seg[e.seg.length-1];
+  for (const q of e.seg) if (d <= q.at + q.l){ s = q; break; }
+  const u = d - s.at; return [s.x0 + s.dx*u - s.dy*off, s.y0 + s.dy*u + s.dx*off];
+}
+const U = window.USA, E = window.EH, C = U.cities;
+const flockXY = Float32Array.from(U.flock, v => v / 10), otherXY = Float32Array.from(U.other, v => v / 10);
+// California membership for the data-sharing sweep, tested once against the state outline.
+const inCA = new Uint8Array(flockXY.length / 2);
+{ const rings = U.ca.map(r => pairs(r).map(([x, y]) => [x/10, y/10]));
+  for (let i = 0; i < inCA.length; i++){ const x = flockXY[i*2], y = flockXY[i*2+1]; if (x > 160 || y < 150 || y > 420) continue;
+    for (const ring of rings){ let inside = false; for (let a = 0, b = ring.length - 1; a < ring.length; b = a++){ const [xa, ya] = ring[a], [xb, yb] = ring[b]; if ((ya > y) !== (yb > y) && x < (xb - xa) * (y - ya) / (yb - ya) + xa) inside = !inside; } if (inside){ inCA[i] = 1; break; } } } }
+
+const netEdges = [];
+{ const M = U.metros;
+  M.forEach((a, i) => { M.map((b, j) => [Math.hypot(a[0]-b[0], a[1]-b[1]), j]).filter(d => d[1] !== i).sort((p, q) => p[0] - q[0]).slice(0, 3).forEach(([, j]) => { if (i < j || !netEdges.some(e => e.i === j && e.j === i)){ const e = makeEdge([a, M[j]], .5, ['net'], 1.6); e.i = i; e.j = j; netEdges.push(e); } }); });
+  M.forEach(b => netEdges.push(makeEdge([C.mountainview, b], .32, ['mv'], 1.2))); }
+
+const SCENES = {
+  usa: { edges: netEdges },
+  eh: { edges: [], roads: E.roads.map(r => ({c:r.c, p:pairs(r.p)})), bld: E.bld.map(pairs), green: E.green.map(pairs), water: E.water.map(pairs), route: pairs(E.route), cams: E.cams },
+  norfolk: { edges: [], roads: [[[0,260],[0,0],[0,-260]], [[0,0],[-300,0]], [[0,0],[230,0]], [[-90,260],[90,260]]], cams: [[0,120],[0,-120],[-150,0],[115,0]] },
+  units: { edges: [] },
+};
+// Route with cumulative length, so it can be drawn as progress.
+{ const r = SCENES.eh.route; let len = 0; r.forEach((p, i) => { if (i) len += Math.hypot(p[0]-r[i-1][0], p[1]-r[i-1][1]); p[2] = len; }); SCENES.eh.routeLen = len; }
+
+/* ============================================================
+   UNIT DOT LAYOUTS: each returns the target for dot i, or null to hide it.
+   World box is 1000 x 600. Dots ease to their targets, so one layout morphs into the next.
+   ============================================================ */
+const N_UNITS = 771;
+// Simulated timestamps for 475 photographs over 137 days: weekday school-run and errand peaks, sparse otherwise.
+const PHOTOS = (() => { const r = rng(5), out = [];
+  for (let d = 0; d < 137; d++){ const wk = d % 7 < 5; const slots = wk ? [[7.9,.9],[8.6,.75],[15.2,.8],[16.1,.55],[17.6,.6],[12.5,.2],[19.5,.2]] : [[10.5,.5],[13,.4],[16.5,.35],[11.5,.3]];
+    for (const [h, p] of slots) if (r() < p) out.push({d, h: h + (r() + r() - 1) * .45}); }
+  while (out.length > 475) out.splice(Math.floor(r() * out.length), 1);
+  while (out.length < 475) out.push({d: Math.floor(r() * 137), h: 6 + r() * 15});
+  const bins = {}; out.forEach(p => { const b = Math.floor(p.h * 2); p.stack = bins[b] = (bins[b] || 0) + 1; p.bin = b; });
+  return out; })();
+const grid = (i, cols, cx, cy, gap) => { const rows = Math.ceil(N_UNITS / cols); return [cx + ((i % cols) - (cols - 1) / 2) * gap, cy + (Math.floor(i / cols)) * gap]; };
+const UNIT_LAYOUTS = {
+  cluster: i => i < 475 ? {x: 500 + Math.cos(hash(i) * 6.2832) * 9.6 * Math.sqrt(i + .5), y: 300 + Math.sin(hash(i) * 6.2832) * 9.6 * Math.sqrt(i + .5), r: 5.4, c: HOT, a: .9} : null,
+  timeline: i => i < 475 ? {x: 90 + PHOTOS[i].d / 136 * 820, y: 150 + PHOTOS[i].h / 24 * 300, r: 3, c: HOT, a: .85} : null,
+  byhour: i => i < 475 ? {x: 90 + (PHOTOS[i].bin + .5) / 48 * 820, y: 470 - PHOTOS[i].stack * 5.4, r: 3, c: HOT, a: .9} : null,
+  one: i => i === 0 ? {x: 500, y: 310, r: 15, c: HOT, a: 1} : null,
+  sp13: i => i < 13 ? {x: 500 + ((i % 7) - 3) * 62 + (i >= 7 ? 31 : 0), y: 270 + Math.floor(i / 7) * 62, r: 20, c: HOT, a: .95} : null,
+  sp27: i => i < 27 ? {x: 500 + ((i % 9) - 4) * 62, y: 240 + Math.floor(i / 9) * 62, r: 20, c: HOT, a: .95} : null,
+  spvote: i => i < 27 ? {x: 500 + ((i % 9) - 4) * 62, y: 240 + Math.floor(i / 9) * 62, r: 20, c: i < 13 ? HOT : GREY, a: i < 13 ? .95 : .35} : null,
+  detections: i => { const [x, y] = grid(i, 41, 500, 130, 18.6); return {x, y, r: 6.6, c: HOT, a: .9}; },
+  // 747 searches at 1,000 per dot is three quarters of one dot: drawn at that area, set apart.
+  searches: i => { if (i === 770) return {x: 500, y: 520, r: 6.6 * Math.sqrt(.747), c: TEAL, a: 1}; const [x, y] = grid(i, 41, 500, 130, 18.6); return i < 770 ? {x, y, r: 6.6, c: HOT, a: .28} : null; },
+  approve: i => i < 100 ? {x: 500 + ((i % 10) - 4.5) * 44, y: 300 + (Math.floor(i / 10) - 4.5) * 44, r: 16, c: i < 88 ? TEAL : GREY, a: i < 88 ? .92 : .5} : null,
+  nimby: i => i < 100 ? {x: 500 + ((i % 10) - 4.5) * 44, y: 300 + (Math.floor(i / 10) - 4.5) * 44, r: 16, c: i < 51 ? HOT : GREY, a: i < 51 ? .92 : .5} : null,
+};
+const units = Array.from({length: N_UNITS}, () => ({x: 500, y: 300, r: 0, c: [...HOT], a: 0}));
+
+/* ============================================================
+   STEPS, one per card, in page order.
+   cam {x, y, span, pitch} or {at:[x,y], span}; span = world units across the viewport width. camM = phone framing.
+   ch  channel targets, eased over LAYER_MS:
+       pts     reader dots on the national map (opacity)
+       hi      0 = all readers grey, 1 = Flock readers in crimson
+       route   0..1 progress of the East Hampton drive
+       mark    emphasis ring on the corner reader
+   sweep {from, mask}  a search wave that turns readers teal as it passes.
+   flowShow / highlight  tags for the schematic network links.
+   units   name of a UNIT_LAYOUTS entry.
+   ============================================================ */
+const NAT = {x:487, y:305, span:1500}, NATM = {x:487, y:300, span:1040};
+const UN = {x:560, y:300, span:2000}, UNM = {x:500, y:300, span:1040};
+const STEPS = [
+  {id:'intro',    scene:'usa', cam:NAT, camM:NATM, ch:{pts:.5, hi:0}},
+  {id:'flock',    scene:'usa', cam:NAT, camM:NATM, ch:{pts:.6, hi:1}},
+  {id:'count',    scene:'usa', cam:{x:487,y:305,span:1380}, camM:NATM, ch:{pts:.75, hi:1}},
+  {id:'texas',    scene:'usa', cam:{at:C.johnson, span:300}, camM:{at:C.johnson, span:200}, ch:{pts:.75, hi:1}},
+  {id:'reason',   scene:'usa', cam:NAT, camM:NATM, ch:{pts:.75, hi:1}, sweep:{from:C.johnson}},
+  {id:'aside-texas', scene:'usa', cam:NAT, camM:NATM, ch:{pts:.75, hi:1}, sweep:{from:C.johnson}, blur:true},
+  {id:'route',    scene:'eh', cam:{x:-250,y:215,span:1800}, camM:{x:-250,y:215,span:900}, ch:{route:1, mark:0}},
+  {id:'corner',   scene:'eh', cam:{x:-12,y:-9,span:420,pitch:.5}, camM:{x:-12,y:-9,span:300,pitch:.4}, ch:{route:1, mark:1}},
+  {id:'record',   scene:'eh', cam:{x:-12,y:-9,span:260,pitch:.5}, camM:{x:-12,y:-20,span:230,pitch:.4}, ch:{route:1, mark:1}},
+  {id:'norfolk',  scene:'norfolk', cam:{x:-40,y:0,span:1500}, camM:{x:-40,y:20,span:800}},
+  {id:'photos',   scene:'units', cam:UN, camM:UNM, units:'cluster'},
+  {id:'sparse',   scene:'units', cam:UN, camM:UNM, units:'timeline'},
+  {id:'pattern',  scene:'units', cam:UN, camM:UNM, units:'byhour'},
+  {id:'aside-warrant', scene:'units', cam:UN, camM:UNM, units:'byhour', blur:true},
+  {id:'sotomayor', scene:'usa', cam:NAT, camM:NATM, ch:{pts:.75, hi:1}, blur:true},
+  {id:'denver',   scene:'usa', cam:{at:C.denver, span:240}, camM:{at:C.denver, span:170}, ch:{pts:.8, hi:1}},
+  {id:'harrisonburg', scene:'usa', cam:{at:C.harrisonburg, span:240}, camM:{at:C.harrisonburg, span:170}, ch:{pts:.8, hi:1}},
+  {id:'anyone',   scene:'usa', cam:NAT, camM:NATM, ch:{pts:.85, hi:1}},
+  {id:'sp-13',    scene:'units', cam:UN, camM:UNM, units:'sp13'},
+  {id:'sp-27',    scene:'units', cam:UN, camM:UNM, units:'sp27'},
+  {id:'sp-share', scene:'usa', cam:{x:95,y:290,span:520}, camM:{x:85,y:290,span:300}, ch:{pts:.8, hi:1}, sweep:{from:C.southpasadena, mask:'ca'}},
+  {id:'sp-vote',  scene:'units', cam:UN, camM:UNM, units:'spvote'},
+  {id:'sp-keep',  scene:'units', cam:UN, camM:UNM, units:'spvote'},
+  {id:'aside-oversight', scene:'units', cam:UN, camM:UNM, units:'spvote', blur:true},
+  {id:'picture',  scene:'units', cam:UN, camM:UNM, units:'one'},
+  {id:'network',  scene:'usa', cam:NAT, camM:NATM, ch:{pts:.35, hi:1}, flowShow:'net'},
+  {id:'narrative', scene:'usa', cam:{x:487,y:305,span:1380}, camM:NATM, ch:{pts:.35, hi:1}, flowShow:'net'},
+  {id:'mountainview', scene:'usa', cam:{x:300,y:290,span:1150}, camM:{x:330,y:290,span:900}, ch:{pts:.35, hi:1}, flowShow:'mv'},
+  {id:'detections', scene:'units', cam:UN, camM:UNM, units:'detections'},
+  {id:'searches', scene:'units', cam:UN, camM:UNM, units:'searches'},
+  {id:'survey-approve', scene:'units', cam:UN, camM:UNM, units:'approve'},
+  {id:'survey-nimby', scene:'units', cam:UN, camM:UNM, units:'nimby'},
+  {id:'close',    scene:'usa', cam:NAT, camM:NATM, ch:{pts:.85, hi:1}, flowShow:'net'},
+  {id:'sources',  scene:'usa', cam:NAT, camM:NATM, ch:{pts:.85, hi:1}, flowShow:'net', blur:true},
+];
+
+/* ============================================================
+   LABELS: HTML over the canvas. show lists step ids.
+   ============================================================ */
+const fmt = n => n.toLocaleString('en-US');
+const LABELS = [
+  {t:'Johnson County', c:'hub teal', scene:'usa', at:C.johnson, off:[0,-18], show:['texas','reason']},
+  {t:'<small>Reason for search</small>had an abortion, search for female', c:'query', scene:'usa', at:C.johnson, off:[0,34], show:['reason']},
+  {t:'Denver', c:'hub', scene:'usa', at:C.denver, show:['denver']},
+  {t:'Harrisonburg', c:'hub', scene:'usa', at:C.harrisonburg, show:['harrisonburg']},
+  {t:'South Pasadena', c:'hub teal', scene:'usa', at:C.southpasadena, off:[0,-16], show:['sp-share']},
+  {t:'Mountain View', c:'hub teal', scene:'usa', at:C.mountainview, off:[0,-16], show:['mountainview']},
+  {t:'Newtown Lane', c:'street', scene:'eh', at:[-175,-150], show:['route','corner']},
+  {t:'Main Street', c:'street', scene:'eh', at:[-205,262], off:[62,0], show:['route']},
+  {t:'You are here', c:'place', scene:'eh', at:E.start, off:[0,-18], show:['route']},
+  {t:'Library<br>159 Main Street', c:'place', scene:'eh', at:E.library, off:[0,22], show:['route']},
+  {t:'Flock reader', c:'hub', scene:'eh', at:[-12,-9], off:[0,-26], show:['corner']},
+  {t:'<b>Plate number</b><br><b>Time</b><br><b>Vehicle colour</b><br>Kept 30 days', c:'annotation', scene:'eh', at:[-12,-9], show:['record']},
+  {t:'Neighborhood', c:'place', scene:'norfolk', at:[0,262], off:[0,24], show:['norfolk']},
+  {t:'School', c:'place', scene:'norfolk', at:[0,-260], off:[0,-20], show:['norfolk']},
+  {t:'Supermarket', c:'place', scene:'norfolk', at:[-300,0], off:[-10,-22], show:['norfolk']},
+  {t:'475 photographs', c:'callout', scene:'units', at:[500,300], show:['photos']},
+  {t:'Day 1', c:'axis', scene:'units', at:[90,478], show:['sparse']},
+  {t:'Day 137', c:'axis', scene:'units', at:[910,478], show:['sparse']},
+  {t:'Midnight', c:'axis m-hide', scene:'units', at:[52,150], show:['sparse']},
+  {t:'Midnight', c:'axis m-hide', scene:'units', at:[52,450], show:['sparse']},
+  {t:'Noon', c:'axis m-hide', scene:'units', at:[52,300], show:['sparse']},
+  {t:'6 a.m.', c:'axis', scene:'units', at:[295,492], show:['pattern']},
+  {t:'Noon', c:'axis', scene:'units', at:[500,492], show:['pattern']},
+  {t:'6 p.m.', c:'axis', scene:'units', at:[705,492], show:['pattern']},
+  {t:'2022<small>13 cameras</small>', c:'callout', scene:'units', at:[500,170], show:['sp-13']},
+  {t:'2024<small>27 cameras</small>', c:'callout', scene:'units', at:[500,150], show:['sp-27']},
+  {t:'March 2026<small>14 not renewed</small>', c:'callout', scene:'units', at:[500,150], show:['sp-vote']},
+  {t:'August 2026<small>13 still operating</small>', c:'callout', scene:'units', at:[500,150], show:['sp-keep']},
+  {t:'One picture', c:'callout', scene:'units', at:[500,240], show:['picture']},
+  {t:'770,986 detections', c:'callout', scene:'units', at:[500,82], show:['detections','searches']},
+  {t:'747 searches', c:'callout teal', scene:'units', at:[500,556], show:['searches']},
+  {t:'88%<small>approve, to find abducted children</small>', c:'callout teal', scene:'units', at:[500,40], show:['survey-approve']},
+  {t:'More than half<small>not in my own community</small>', c:'callout', scene:'units', at:[500,40], show:['survey-nimby']},
+];
+
+/* ============================================================
+   ENGINE: scroll picks a step; a step sets targets; every frame eases toward them.
+   ============================================================ */
+const stage = document.getElementById('stage'), cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const cache = document.createElement('canvas'), cctx = cache.getContext('2d');   // settled national dot layer is drawn once and reused
+const labelBox = document.getElementById('labels');
+const cards = [...document.querySelectorAll('.step')];
+const view = {W:0, H:0, dpr:1, wide:false, narrow:false};
+const CH = ['pts', 'hi', 'route', 'mark'];
+const LAYER_KEYS = new Set(CH);
+let tops = [], stepIdx = -1, stepT0 = 0, sceneName = STEPS[0].scene, sceneAlpha = 1;
+let cur = null, tween = null, fade = null, swap = null, cacheKey = '', last = performance.now();
+
+function targetOf(st){
+  const c = (view.narrow && st.camM) || st.cam, p = c.at || [c.x, c.y];
+  const t = {x:p[0], y:p[1], span:c.span, pitch:c.pitch||0, fx:(view.wide && !st.blur) ? .4 : .5, fy:view.narrow ? .42 : .5};
+  for (const k of CH) t[k] = (st.ch && st.ch[k]) || 0;
+  return t;
+}
+function resize(){
+  view.W = innerWidth; view.H = innerHeight; view.wide = view.W >= 1200; view.narrow = view.W < 768;
+  const dpr = view.dpr = Math.min(devicePixelRatio || 1, 2), h = view.H + 76;
+  for (const c of [cv, cache]){ c.width = view.W*dpr; c.height = h*dpr; }
+  cv.style.width = view.W+'px'; cv.style.height = h+'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 10*dpr); cctx.setTransform(dpr, 0, 0, dpr, 0, 10*dpr);
+  tops = cards.map(c => c.getBoundingClientRect().top + scrollY); cacheKey = '';
+  if (stepIdx >= 0){ tween = null; cur = targetOf(STEPS[stepIdx]); }
+}
+function activeIndex(){
+  const line = scrollY + view.H*TRIGGER; let i = 0;
+  for (let k = 0; k < tops.length; k++) if (tops[k] < line) i = k;
+  return i;
+}
+function setStep(i, now){
+  if (i === stepIdx) return;
+  const prev = STEPS[stepIdx];
+  stepIdx = i; const st = STEPS[i], tgt = targetOf(st);
+  // A sweep that continues from the previous step keeps its clock, so it does not replay.
+  if (!(prev && prev.sweep && st.sweep && prev.sweep.from === st.sweep.from)) stepT0 = now;
+  stage.className = 'stage step-' + st.id + (st.blur ? ' blur' : '');
+  cards.forEach((c, k) => c.classList.toggle('active', k === i));
+  if (!cur){
+    cur = tgt; sceneName = st.scene; stepT0 = now - SWEEP_MS * 2;
+    for (const e of SCENES[sceneName].edges) e.vis = st.flowShow && e.tags.includes(st.flowShow) ? 1 : 0;
+    return;
+  }
+  if (st.scene !== sceneName){
+    swap = {at:now + FADE_OUT, scene:st.scene, tgt}; fade = {from:sceneAlpha, to:0, t0:now, dur:FADE_OUT}; tween = null;
+  } else {
+    swap = null; tween = {from:{...cur}, to:tgt, t0:now};
+    if (sceneAlpha < 1) fade = {from:sceneAlpha, to:1, t0:now, dur:FADE_IN};
+  }
+}
+function project(x, y){
+  const zoom = view.W / cur.span, D = 1.4 * view.H / zoom, dx = x - cur.x, dy = y - cur.y;
+  const depth = D - dy * Math.sin(cur.pitch);
+  if (depth < D * .25) return null;
+  const s = zoom * D / depth;
+  return [view.W*cur.fx + dx*s, view.H*cur.fy + dy*Math.cos(cur.pitch)*s, s];
+}
+function trace(g, pts, close){
+  g.beginPath(); let on = false;
+  for (const p of pts){ const q = project(p[0], p[1]); if (!q) continue; on ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); on = true; }
+  if (close) g.closePath();
+}
+
+/* ---- national map ---- */
+const usaLand = U.land.map(r => pairs(r).map(([x, y]) => [x/10, y/10])), usaBorders = U.borders.map(r => pairs(r).map(([x, y]) => [x/10, y/10]));
+function drawDots(g, xy, rgb, alpha, test){
+  const zoom = view.W / cur.span, sz = Math.min(5, Math.max(1.15, zoom * .5)), stepN = view.narrow && zoom < 2 ? 2 : 1;
+  const flat = cur.pitch === 0, ox = view.W*cur.fx, oy = view.H*cur.fy;
+  g.globalAlpha = alpha; g.fillStyle = `rgb(${rgb})`;
+  for (let i = 0; i < xy.length; i += 2*stepN){
+    if (test && !test(i >> 1)) continue;
+    let sx, sy;
+    if (flat){ sx = ox + (xy[i] - cur.x)*zoom; sy = oy + (xy[i+1] - cur.y)*zoom; } else { const q = project(xy[i], xy[i+1]); if (!q) continue; sx = q[0]; sy = q[1]; }
+    if (sx < -4 || sy < -14 || sx > view.W + 4 || sy > view.H + 70) continue;
+    g.fillRect(sx - sz/2, sy - sz/2, sz, sz);
+  }
+}
+function drawUSA(st, now, live){
+  const sw = live && st.sweep, t = sw ? (REDUCED ? 2 : (now - stepT0) / SWEEP_MS) : 0, moving = sw && t < 1.15;
+  const key = [cur.x, cur.y, cur.span, cur.pitch, cur.fx, cur.fy, cur.pts, cur.hi, sw ? sw.from + (sw.mask||'') : '', moving ? now : ''].map(v => typeof v === 'number' ? v.toFixed(3) : v).join('|');
+  if (key !== cacheKey){
+    cacheKey = key; const g = cctx;
+    g.clearRect(0, -10, view.W, view.H + 76);
+    g.globalAlpha = 1; g.fillStyle = '#fff'; g.strokeStyle = '#e2e2e2'; g.lineWidth = 1;
+    for (const ring of usaLand){ trace(g, ring, true); g.fill(); g.stroke(); }
+    g.strokeStyle = '#e9e9e9'; for (const l of usaBorders){ trace(g, l); g.stroke(); }
+    if (cur.pts > .01){
+      drawDots(g, otherXY, GREY, cur.pts * .7);
+      const mix = HOT.map((v, k) => Math.round(lerp(GREY[k], v, cur.hi)));
+      if (!sw) drawDots(g, flockXY, mix, cur.pts);
+      else {
+        // Readers inside the wave radius turn teal; the rest stay as they were.
+        const rad = t * 1150, fx = sw.from[0], fy = sw.from[1], r2 = rad*rad, mask = sw.mask === 'ca';
+        const hit = i => { const dx = flockXY[i*2] - fx, dy = flockXY[i*2+1] - fy; return dx*dx + dy*dy < r2 && (!mask || inCA[i]); };
+        drawDots(g, flockXY, mix, cur.pts, i => !hit(i));
+        drawDots(g, flockXY, TEAL, Math.min(1, cur.pts + .15), hit);
+      }
+    }
+    g.globalAlpha = 1;
+  }
+  ctx.globalAlpha = sceneAlpha; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(cache, 0, 0); ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 10*view.dpr);
+}
+
+/* ---- East Hampton ---- */
+function drawEH(st, now, live){
+  const sc = SCENES.eh, a = sceneAlpha, s0 = (project(0, 0) || [0, 0, 1])[2];
+  ctx.globalAlpha = a;
+  ctx.fillStyle = '#e6eee0'; for (const p of sc.green){ trace(ctx, p, true); ctx.fill(); }
+  ctx.fillStyle = '#d9e6ee'; for (const p of sc.water){ trace(ctx, p, true); ctx.fill(); }
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const W = [3, 6, 8, 12];
+  ctx.strokeStyle = '#dedede'; for (const r of sc.roads){ trace(ctx, r.p); ctx.lineWidth = Math.max(1.5, W[r.c]*s0 + 2); ctx.stroke(); }
+  ctx.strokeStyle = '#fff';    for (const r of sc.roads){ trace(ctx, r.p); ctx.lineWidth = Math.max(.8, W[r.c]*s0); ctx.stroke(); }
+  ctx.fillStyle = '#e7e7e7'; ctx.strokeStyle = '#d2d2d2'; ctx.lineWidth = .6; for (const p of sc.bld){ trace(ctx, p, true); ctx.fill(); ctx.stroke(); }
+  // Route drawn up to the eased progress value, with the car at its head.
+  const upto = cur.route * sc.routeLen; let head = null;
+  if (upto > 1){
+    ctx.beginPath(); let on = false;
+    for (let i = 0; i < sc.route.length; i++){
+      let p = sc.route[i];
+      if (p[2] > upto){ const b = sc.route[i-1], u = (upto - b[2]) / (p[2] - b[2]); p = [lerp(b[0], p[0], u), lerp(b[1], p[1], u)]; }
+      const q = project(p[0], p[1]); if (q){ on ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); on = true; head = q; }
+      if (sc.route[i][2] > upto) break;
+    }
+    ctx.strokeStyle = '#007287'; ctx.globalAlpha = a * .85; ctx.lineWidth = Math.max(4, 5*s0); ctx.stroke();
+    ctx.globalAlpha = a; ctx.fillStyle = '#007287';
+    for (const p of [E.start, cur.route > .98 ? E.library : null]) if (p){ const q = project(p[0], p[1]); if (q){ ctx.beginPath(); ctx.arc(q[0], q[1], 6, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); } }
+  }
+  for (const c of sc.cams){
+    const q = project(c[0], c[1]); if (!q) continue; const main = c[0] === -12 && c[1] === -9;
+    ctx.globalAlpha = a; ctx.fillStyle = '#cc0044'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(q[0], q[1], main ? 5 + 3*cur.mark : 4.5, 0, 6.3); ctx.fill(); ctx.stroke();
+    if (main && cur.mark > .02){ ctx.globalAlpha = a * cur.mark * .8; ctx.strokeStyle = '#cc0044'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1], 20 + 4*Math.sin(now/400), 0, 6.3); ctx.stroke(); }
+  }
+}
+
+/* ---- Norfolk schematic ---- */
+function drawNorfolk(st, now){
+  const sc = SCENES.norfolk, s0 = (project(0, 0) || [0, 0, 1])[2];
+  ctx.globalAlpha = sceneAlpha; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#fff'; for (const r of sc.roads){ trace(ctx, r); ctx.lineWidth = 34*s0; ctx.stroke(); }
+  // Dashed paths for the two trips the card names.
+  ctx.setLineDash([2, 9]); ctx.lineWidth = 3; ctx.lineDashOffset = REDUCED ? 0 : -now/60;
+  ctx.strokeStyle = '#007287'; trace(ctx, [[8,250],[8,0],[8,-250]]); ctx.stroke(); trace(ctx, [[-8,250],[-8,8],[-290,8]]); ctx.stroke();
+  ctx.setLineDash([]);
+  for (const c of sc.cams){ const q = project(c[0], c[1]); if (!q) continue; ctx.fillStyle = '#cc0044'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q[0], q[1], 9, 0, 6.3); ctx.fill(); ctx.stroke(); ctx.strokeStyle = '#cc0044'; ctx.globalAlpha = sceneAlpha * .5; ctx.beginPath(); ctx.arc(q[0], q[1], 17, 0, 6.3); ctx.stroke(); ctx.globalAlpha = sceneAlpha; }
+}
+
+/* ---- counted dots ---- */
+function drawUnits(st, dt, live){
+  const lay = live && st.units ? UNIT_LAYOUTS[st.units] : null, k = REDUCED ? 1 : 1 - Math.exp(-dt/260), s0 = view.W / cur.span;
+  for (let i = 0; i < N_UNITS; i++){
+    const u = units[i], t = lay ? lay(i) : null;
+    if (t){ u.x += (t.x - u.x)*k; u.y += (t.y - u.y)*k; u.r += (t.r - u.r)*k; u.a += (t.a - u.a)*k; for (let c = 0; c < 3; c++) u.c[c] += (t.c[c] - u.c[c])*k; }
+    else u.a += (0 - u.a)*k;
+    if (u.a < .02) continue;
+    const q = project(u.x, u.y); if (!q) continue;
+    ctx.globalAlpha = u.a * sceneAlpha; ctx.fillStyle = `rgb(${u.c[0]|0},${u.c[1]|0},${u.c[2]|0})`;
+    ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(1.2, u.r * s0), 0, 6.3); ctx.fill();
+  }
+  // Baseline for the hour-of-day stack and frame for the timeline.
+  if (live && (st.units === 'timeline' || st.units === 'byhour')){ const a = project(90, 472), b = project(910, 472); ctx.globalAlpha = .5 * sceneAlpha; ctx.strokeStyle = '#bbb'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+}
+
+function frame(now){
+  const dt = Math.min(now - last, 60); last = now;
+  setStep(activeIndex(), now);
+  const st = STEPS[stepIdx];
+  if (swap && now >= swap.at){ sceneName = swap.scene; cur = swap.tgt; cacheKey = ''; fade = {from:0, to:1, t0:now, dur:FADE_IN}; swap = null; if (sceneName === 'eh') { cur.route = 0; tween = {from:{...cur}, to:{...cur, route:(st.ch && st.ch.route) || 0}, t0:now}; } }
+  if (tween){
+    const el = now - tween.t0, a = REDUCED ? 1 : ease(Math.min(el/CAM_MS, 1)), b = REDUCED ? 1 : Math.min(el/LAYER_MS, 1);
+    for (const k in tween.to) cur[k] = lerp(tween.from[k], tween.to[k], k === 'route' ? a : LAYER_KEYS.has(k) ? b : a);
+    if (el >= CAM_MS) tween = null;
+  }
+  if (fade){ const t = REDUCED ? 1 : Math.min((now - fade.t0)/fade.dur, 1); sceneAlpha = lerp(fade.from, fade.to, t); if (t >= 1) fade = null; }
+
+  const sc = SCENES[sceneName], live = !swap && st.scene === sceneName;
+  ctx.clearRect(0, -10, view.W, view.H + 76);
+  if (sceneName === 'usa') drawUSA(st, now, live);
+  else if (sceneName === 'eh') drawEH(st, now, live);
+  else if (sceneName === 'norfolk') drawNorfolk(st, now);
+  drawUnits(st, dt, live && sceneName === 'units');
+
+  // Schematic network links: particles keep moving at rest.
+  const k = 1 - Math.exp(-dt/250), move = REDUCED ? 0 : dt/1000;
+  for (const e of sc.edges){
+    e.vis += ((live && st.flowShow && e.tags.includes(st.flowShow) ? 1 : 0) - e.vis) * k;
+    for (const p of e.parts) p.d = (p.d + p.v*move) % e.len;
+    const a = sceneAlpha * e.vis * .8; if (a < .01) continue;
+    ctx.globalAlpha = a; ctx.fillStyle = '#007287';
+    for (const p of e.parts){ const [x, y] = along(e, p.d, p.off), q = project(x, y); if (q){ const z = p.sz * Math.min(2.4, Math.max(1, q[2] * .8)); ctx.fillRect(q[0], q[1], z, z); } }
+  }
+  ctx.globalAlpha = 1;
+
+  for (const l of LABELS){
+    const on = l.scene === sceneName && sceneAlpha > .6 && live && l.show.includes(st.id);
+    if (on !== l.on){ l.on = on; l.el.classList.toggle('on', on); }
+    if (!on) continue;
+    const p = project(l.at[0], l.at[1]);
+    if (!p){ l.el.style.opacity = 0; continue; }
+    l.el.style.opacity = ''; const o = l.off || [0, 0];
+    l.el.style.transform = `translate(${(p[0]+o[0]).toFixed(1)}px,${(p[1]+o[1]).toFixed(1)}px) translate(-50%,-30%)`;
+  }
+  if (hud) hud.textContent = `${st.id}\nx ${cur.x.toFixed(0)}  y ${cur.y.toFixed(0)}\nspan ${cur.span.toFixed(0)}  pitch ${cur.pitch.toFixed(2)}`;
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('n-flock').textContent = fmt(U.counts.flock);
+document.getElementById('n-flock2').textContent = fmt(U.counts.flock);
+document.getElementById('n-all').textContent = fmt(U.counts.all);
+cards.forEach(c => { c.id = 'step-' + c.dataset.step; });
+for (const l of LABELS){ l.el = document.createElement('div'); l.el.className = l.c; l.el.innerHTML = l.t; l.on = false; labelBox.appendChild(l.el); }
+let hud = null; if (location.hash === '#debug'){ hud = document.createElement('pre'); hud.id = 'hud'; document.body.appendChild(hud); }
+if (cards.length !== STEPS.length || cards.some((c, i) => c.dataset.step !== STEPS[i].id)) console.error('Cards and STEPS are out of sync');
+addEventListener('resize', resize);
+addEventListener('load', () => {
+  resize();
+  const deep = location.hash.startsWith('#step-') && document.getElementById(location.hash.slice(1));
+  if (deep) scrollTo(0, deep.getBoundingClientRect().top + scrollY - innerHeight/2 + deep.offsetHeight/2);
+});
+if (document.fonts) document.fonts.ready.then(resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
